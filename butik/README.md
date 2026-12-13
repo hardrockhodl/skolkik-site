@@ -13,10 +13,17 @@ inte den här vägen, de står i Sales and Trends.
 | ------------- | ---------------------------------------------------------------- |
 | `POST /apple` | Apples notiser. Signaturen kontrolleras mot Apple Root CA G3     |
 | `POST /google?token=…` | Google Plays notiser via Pub/Sub. Hemligheten i adressen krävs |
-| `GET /stats`  | Aktiva, dagens händelser, 14 dagar bakåt, senaste 25. Kräver token |
+| `GET /stats`  | Aktiva (totalt, per källa, produkt, erbjudande och produkt × erbjudande), dagens händelser, 14 dagar bakåt, senaste 25. Kräver token |
 | `GET /health` | När senaste händelsen kom                                        |
 
 `/stats` visar produktion. Sandlådan (TestFlight) fås med `?env=Sandbox`.
+
+`active` har `total`, `notRenewing`, `bySource`, `byProduct`, `byOffer`, `byProductOffer`
+(produkt → erbjudande → antal) och `bySourceProductOffer` (källa → produkt → erbjudande → antal).
+Alla räknas ur samma rader, så summan av `byProductOffer` är `total`, per produkt lika med
+`byProduct` och per erbjudande lika med `byOffer`. Erbjudandena heter som i Apples notiser:
+`gratisperiod`, `intropris`, `kampanj`, `kod`, `winback`, `ordinarie`, och `okänd` när det
+inte går att avgöra.
 
 Prenumerationer som startade innan workern kopplades in syns först när nästa
 händelse kommer för dem (förnyelse, uppsägning, utgång).
@@ -61,11 +68,23 @@ kedjan håller hela vägen.
 
 Play skickar Real-time developer notifications till ett Pub/Sub-ämne, och en
 push-prenumeration skickar dem vidare hit. Notisen innehåller bara händelsen
-och köpets token, så erbjudande, pris och land saknas för Google. Token sparas
-aldrig, bara dess SHA-256.
+och köpets token. Token sparas aldrig, bara dess SHA-256.
+
+Med hemligheten `GOOGLE_SA_KEY` (ett servicekontos JSON-nyckel) slår workern upp
+köpet med `purchases.subscriptionsv2.get` när notisen kommer och sätter produkt,
+land, utgång och erbjudande från `offerPhase`: `freeTrial` blir `gratisperiod`,
+`introductoryPrice` blir `intropris`, `basePrice` blir `ordinarie` och en
+`signupPromotion` (kampanjkod) blir `kod`. Utan hemligheten, eller när uppslaget
+misslyckas, sparas händelsen ändå med erbjudandet `okänd`, och `npx wrangler tail`
+visar varför. Googles startguide för API:t säger att servicekontot behöver både
+"Visa ekonomiska data, beställningar och svar på avbokningsenkäter" (det är den som
+ger "Access to the Purchases API") och "Hantera beställningar och prenumerationer"
+i Play Console; vilken av dem som räcker för läsanropet står inte i dokumentationen.
+Prenumerationer som redan är aktiva får sitt erbjudande vid nästa händelse.
 
 ```bash
 npx wrangler secret put GOOGLE_PUSH_TOKEN     # valfri lång slumpsträng
+npx wrangler secret put GOOGLE_SA_KEY < play-sa.json   # valfritt, för erbjudande per Google-prenumeration
 npm run deploy
 ```
 

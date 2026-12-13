@@ -84,6 +84,14 @@ export async function upsertSubscription(db: D1Database, s: SubscriptionState): 
     .run();
 }
 
+/**
+ * En förnyelse är en debitering, så en lagrad gratisperiod kan inte stämma längre. Används när Google-notisen
+ * RENEWED/RECOVERED kommer utan att uppslaget gav ett erbjudande; annars skulle COALESCE i upsert behålla den.
+ */
+export async function clearTrialOffer(db: D1Database, subId: string): Promise<void> {
+  await db.prepare(`UPDATE subscriptions SET offer = NULL WHERE sub_id = ? AND offer = 'gratisperiod'`).bind(subId).run();
+}
+
 export interface Stats {
   generatedAt: string;
   environment: string;
@@ -94,6 +102,10 @@ export interface Stats {
     bySource: Record<string, number>;
     byProduct: Record<string, number>;
     byOffer: Record<string, number>;
+    /** Produkt × erbjudande, samma rader som byProduct och byOffer så att summorna stämmer överens. */
+    byProductOffer: Record<string, Record<string, number>>;
+    /** Samma sak per källa (apple, google). */
+    bySourceProductOffer: Record<string, Record<string, Record<string, number>>>;
   };
   today: Record<string, number>;
   /** Händelser per dag i svensk tid, senaste dagen först. */
@@ -141,7 +153,7 @@ export async function readStats(db: D1Database, environment: string, now = new D
   const stats: Stats = {
     generatedAt: now.toISOString(),
     environment,
-    active: { total: 0, notRenewing: 0, bySource: {}, byProduct: {}, byOffer: {} },
+    active: { total: 0, notRenewing: 0, bySource: {}, byProduct: {}, byOffer: {}, byProductOffer: {}, bySourceProductOffer: {} },
     today: {},
     days: [],
     recent: [],
@@ -150,13 +162,19 @@ export async function readStats(db: D1Database, environment: string, now = new D
 
   for (const row of active!.results) {
     const n = Number(row.n);
+    const source = String(row.source);
     const product = String(row.product_id ?? "okänd");
     const offer = String(row.offer ?? "okänd");
-    stats.active.total += n;
-    stats.active.notRenewing += Number(row.off ?? 0);
-    stats.active.bySource[String(row.source)] = (stats.active.bySource[String(row.source)] ?? 0) + n;
-    stats.active.byProduct[product] = (stats.active.byProduct[product] ?? 0) + n;
-    stats.active.byOffer[offer] = (stats.active.byOffer[offer] ?? 0) + n;
+    const a = stats.active;
+    a.total += n;
+    a.notRenewing += Number(row.off ?? 0);
+    a.bySource[source] = (a.bySource[source] ?? 0) + n;
+    a.byProduct[product] = (a.byProduct[product] ?? 0) + n;
+    a.byOffer[offer] = (a.byOffer[offer] ?? 0) + n;
+    const po = (a.byProductOffer[product] ??= {});
+    po[offer] = (po[offer] ?? 0) + n;
+    const spo = ((a.bySourceProductOffer[source] ??= {})[product] ??= {});
+    spo[offer] = (spo[offer] ?? 0) + n;
   }
 
   for (const row of daily!.results) {

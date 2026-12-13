@@ -58,6 +58,8 @@ async function tokenId(purchaseToken: string): Promise<string> {
 export interface ParsedGoogle {
   event: StoreEvent;
   subscription: SubscriptionState | null;
+  /** Köpets token, bara för uppslaget mot Play-API:t. Sparas och loggas aldrig. */
+  purchaseToken: string | null;
 }
 
 export async function parseGoogleNotification(body: unknown, now = Date.now()): Promise<ParsedGoogle> {
@@ -86,6 +88,7 @@ export async function parseGoogleNotification(body: unknown, now = Date.now()): 
     currency: null,
   };
   let state: { status: SubStatus; autoRenew: boolean | null } | undefined;
+  let purchaseToken: string | null = null;
 
   if (n.testNotification) {
     // Testknappen i Play Console. Hålls utanför produktionssiffrorna, som Apples TEST.
@@ -97,6 +100,7 @@ export async function parseGoogleNotification(body: unknown, now = Date.now()): 
     event.type = `SUBSCRIPTION_${name}`;
     event.productId = s.subscriptionId ?? null;
     event.subId = await tokenId(s.purchaseToken!);
+    purchaseToken = s.purchaseToken!;
     state = STATES[name];
   } else if (n.voidedPurchaseNotification?.purchaseToken) {
     const v = n.voidedPurchaseNotification;
@@ -127,5 +131,5 @@ export async function parseGoogleNotification(body: unknown, now = Date.now()): 
         }
       : null;
 
-  return { event, subscription };
+  return { event, subscription, purchaseToken };
 }
