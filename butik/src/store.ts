@@ -92,6 +92,11 @@ export async function clearTrialOffer(db: D1Database, subId: string): Promise<vo
   await db.prepare(`UPDATE subscriptions SET offer = NULL WHERE sub_id = ? AND offer = 'gratisperiod'`).bind(subId).run();
 }
 
+export interface Renewal {
+  renewing: number;
+  notRenewing: number;
+}
+
 export interface Stats {
   generatedAt: string;
   environment: string;
@@ -106,6 +111,9 @@ export interface Stats {
     byProductOffer: Record<string, Record<string, number>>;
     /** Samma sak per källa (apple, google). */
     bySourceProductOffer: Record<string, Record<string, Record<string, number>>>;
+    /** Per erbjudande och produkt: hur många som förnyas (auto_renew på eller okänt) och hur många som är uppsagda. */
+    byOfferRenewal: Record<string, Renewal>;
+    byProductRenewal: Record<string, Renewal>;
   };
   today: Record<string, number>;
   /** Händelser per dag i svensk tid, senaste dagen först. */
@@ -153,7 +161,7 @@ export async function readStats(db: D1Database, environment: string, now = new D
   const stats: Stats = {
     generatedAt: now.toISOString(),
     environment,
-    active: { total: 0, notRenewing: 0, bySource: {}, byProduct: {}, byOffer: {}, byProductOffer: {}, bySourceProductOffer: {} },
+    active: { total: 0, notRenewing: 0, bySource: {}, byProduct: {}, byOffer: {}, byProductOffer: {}, bySourceProductOffer: {}, byOfferRenewal: {}, byProductRenewal: {} },
     today: {},
     days: [],
     recent: [],
@@ -167,7 +175,13 @@ export async function readStats(db: D1Database, environment: string, now = new D
     const offer = String(row.offer ?? "okänd");
     const a = stats.active;
     a.total += n;
-    a.notRenewing += Number(row.off ?? 0);
+    const off = Number(row.off ?? 0);
+    a.notRenewing += off;
+    for (const [table, key] of [[a.byOfferRenewal, offer], [a.byProductRenewal, product]] as const) {
+      const r = (table[key] ??= { renewing: 0, notRenewing: 0 });
+      r.renewing += n - off;
+      r.notRenewing += off;
+    }
     a.bySource[source] = (a.bySource[source] ?? 0) + n;
     a.byProduct[product] = (a.byProduct[product] ?? 0) + n;
     a.byOffer[offer] = (a.byOffer[offer] ?? 0) + n;

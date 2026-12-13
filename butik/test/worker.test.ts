@@ -44,6 +44,8 @@ describe("/apple", () => {
       byOffer: { gratisperiod: 1 },
       byProductOffer: { "se.skolkik.app.plus.monthly": { gratisperiod: 1 } },
       bySourceProductOffer: { apple: { "se.skolkik.app.plus.monthly": { gratisperiod: 1 } } },
+      byOfferRenewal: { gratisperiod: { renewing: 1, notRenewing: 0 } },
+      byProductRenewal: { "se.skolkik.app.plus.monthly": { renewing: 1, notRenewing: 0 } },
     });
     expect(s.today).toEqual({ "SUBSCRIBED/INITIAL_BUY": 1 });
     expect(s.recent[0]).toMatchObject({ source: "apple", type: "SUBSCRIBED", offer: "gratisperiod", storefront: "SWE" });
@@ -263,6 +265,17 @@ function expectCrossSums(a: Stats["active"]) {
     expect(n).toBe(a.bySource[source]);
   }
   expect(merged).toEqual(a.byProductOffer);
+  // förnyelse på/av: notRenewing summerar till active.notRenewing, raderna till byOffer respektive byProduct
+  for (const [table, marginal] of [[a.byOfferRenewal, a.byOffer], [a.byProductRenewal, a.byProduct]] as const) {
+    let off = 0;
+    const rows: Record<string, number> = {};
+    for (const [key, r] of Object.entries(table)) {
+      off += r.notRenewing;
+      rows[key] = r.renewing + r.notRenewing;
+    }
+    expect(off).toBe(a.notRenewing);
+    expect(rows).toEqual(marginal);
+  }
 }
 
 describe("produkt × erbjudande", () => {
@@ -381,6 +394,10 @@ describe("Play-uppslag av erbjudande", () => {
     const a = (await get()).active;
     expect(a.byOffer).toEqual({ okänd: 1, gratisperiod: 1 });
     expect(a.notRenewing).toBe(1);
+    expect(a.byOfferRenewal).toEqual({ okänd: { renewing: 1, notRenewing: 0 }, gratisperiod: { renewing: 0, notRenewing: 1 } });
+    // utan uppslag gäller notisens subscriptionId som produkt
+    expect(a.byProductRenewal).toEqual({ "se.skolkik.app.plus.monthly": { renewing: 1, notRenewing: 1 } });
+    expectCrossSums(a);
   });
 
   it("sparar händelsen med okänt erbjudande när uppslaget misslyckas eller hemligheten saknas", async () => {

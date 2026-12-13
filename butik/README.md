@@ -19,7 +19,9 @@ inte den här vägen, de står i Sales and Trends.
 `/stats` visar produktion. Sandlådan (TestFlight) fås med `?env=Sandbox`.
 
 `active` har `total`, `notRenewing`, `bySource`, `byProduct`, `byOffer`, `byProductOffer`
-(produkt → erbjudande → antal) och `bySourceProductOffer` (källa → produkt → erbjudande → antal).
+(produkt → erbjudande → antal), `bySourceProductOffer` (källa → produkt → erbjudande → antal) samt
+`byOfferRenewal` och `byProductRenewal` (`renewing`/`notRenewing` per erbjudande respektive produkt,
+där `notRenewing` summerar till `active.notRenewing`).
 Alla räknas ur samma rader, så summan av `byProductOffer` är `total`, per produkt lika med
 `byProduct` och per erbjudande lika med `byOffer`. Erbjudandena heter som i Apples notiser:
 `gratisperiod`, `intropris`, `kampanj`, `kod`, `winback`, `ordinarie`, och `okänd` när det
